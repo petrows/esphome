@@ -1,0 +1,15 @@
+esphome:
+  on_boot:
+    then:
+      - esp32_rmt_vid6608.reset:
+          id: vid6608_driver
+      - esp32_rmt_vid6608.set_value:
+          id: vid6608_driver
+          value: 500
+
+esp32_rmt_vid6608:
+  id: vid6608_driver
+  f_pin: GPIO16
+  cw_pin: GPIO17
+  max_steps: 2000
+  speed: 400
