@@ -1,9 +1,9 @@
 from esphome import automation, pins
 import esphome.codegen as cg
-from esphome.components import esp32, esp32_rmt
+from esphome.components import esp32, esp32_rmt, number
 from esphome.components.esp32 import include_builtin_idf_component
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_NUMBER, CONF_SPEED, CONF_VALUE
+from esphome.const import CONF_ID, CONF_NUMBER, CONF_POSITION, CONF_SPEED, CONF_VALUE
 
 CODEOWNERS = ["@pgolovachev"]
 DEPENDENCIES = ["esp32"]
@@ -15,6 +15,9 @@ CONF_MAX_STEPS = "max_steps"
 
 esp32_rmt_vid6608_ns = cg.esphome_ns.namespace("esp32_rmt_vid6608")
 ESP32RMTVid6608 = esp32_rmt_vid6608_ns.class_("ESP32RMTVid6608", cg.Component)
+MotorPositionNumber = esp32_rmt_vid6608_ns.class_(
+    "MotorPositionNumber", number.Number, cg.Component
+)
 
 ResetAction = esp32_rmt_vid6608_ns.class_("ResetAction", automation.Action)
 SetValueAction = esp32_rmt_vid6608_ns.class_("SetValueAction", automation.Action)
@@ -32,6 +35,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_MAX_STEPS, default=1000): cv.positive_not_null_int,
             # speed in steps/sec; limited by 15-bit RMT duration at 1 MHz clock
             cv.Optional(CONF_SPEED, default=400): cv.int_range(min=31, max=10000),
+            cv.Optional(CONF_POSITION): number.number_schema(
+                MotorPositionNumber
+            ).extend(cv.COMPONENT_SCHEMA),
         }
     ).extend(cv.COMPONENT_SCHEMA),
 )
@@ -47,6 +53,17 @@ async def to_code(config):
     cg.add(var.set_cw_pin(config[CONF_CW_PIN][CONF_NUMBER]))
     cg.add(var.set_max_steps(config[CONF_MAX_STEPS]))
     cg.add(var.set_speed(config[CONF_SPEED]))
+
+    if CONF_POSITION in config:
+        num = await number.new_number(
+            config[CONF_POSITION],
+            var,  # MotorPositionNumber(ESP32RMTVid6608 *parent)
+            min_value=0,
+            max_value=config[CONF_MAX_STEPS],
+            step=1,
+        )
+        await cg.register_component(num, config[CONF_POSITION])
+        cg.add(var.set_position_number(num))
 
 
 @automation.register_action(

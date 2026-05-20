@@ -115,10 +115,18 @@ void ESP32RMTVid6608::setup() {
 }
 
 void ESP32RMTVid6608::loop() {
-  if (this->is_moving_ || this->current_steps_ == this->target_steps_) {
+  if (this->is_moving_)
+    return;
+
+  if (this->current_steps_ != this->target_steps_) {
+    this->start_movement_();
     return;
   }
-  this->start_movement_();
+
+  if (this->position_number_ != nullptr && this->current_steps_ != this->last_published_steps_) {
+    this->position_number_->publish_state((float) this->current_steps_);
+    this->last_published_steps_ = this->current_steps_;
+  }
 }
 
 void ESP32RMTVid6608::move_to_(int32_t target) {

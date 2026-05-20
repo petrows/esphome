@@ -2,6 +2,7 @@
 
 #ifdef USE_ESP32
 
+#include "esphome/components/number/number.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
@@ -22,6 +23,30 @@
 
 namespace esphome::esp32_rmt_vid6608 {
 
+// Forward declaration needed for MotorPositionNumber.
+class ESP32RMTVid6608;
+
+// ---------------------------------------------------------------------------
+// Number entity — exposes motor position as a read/write Zigbee/HA number.
+// ---------------------------------------------------------------------------
+
+class MotorPositionNumber : public number::Number, public Component {
+ public:
+  explicit MotorPositionNumber(ESP32RMTVid6608 *parent) : parent_(parent) {}
+
+  void setup() override { this->publish_state(0.0f); }
+  float get_setup_priority() const override { return setup_priority::DATA; }
+
+ protected:
+  void control(float value) override;  // defined after ESP32RMTVid6608 below
+
+  ESP32RMTVid6608 *parent_;
+};
+
+// ---------------------------------------------------------------------------
+// Main driver component
+// ---------------------------------------------------------------------------
+
 class ESP32RMTVid6608 : public Component {
  public:
   void setup() override;
@@ -33,10 +58,13 @@ class ESP32RMTVid6608 : public Component {
   void set_cw_pin(uint8_t cw_pin) { this->cw_pin_ = cw_pin; }
   void set_max_steps(int32_t max_steps) { this->max_steps_ = max_steps; }
   void set_speed(uint32_t speed) { this->speed_ = speed; }
+  void set_position_number(MotorPositionNumber *num) { this->position_number_ = num; }
+
+  int32_t get_current_steps() const { return this->current_steps_; }
 
   // Actions
   void reset() {
-    this->current_steps_ = max_steps_;
+    this->current_steps_ = this->max_steps_;
     this->move_to_(0);
   }
   void set_value(int32_t value) { this->move_to_(value); }
@@ -59,12 +87,18 @@ class ESP32RMTVid6608 : public Component {
   int32_t current_steps_{0};
   int32_t target_steps_{0};
   int32_t steps_to_transmit_{0};
+  int32_t last_published_steps_{INT32_MIN};
   volatile bool is_moving_{false};
+
+  MotorPositionNumber *position_number_{nullptr};
 
   rmt_channel_handle_t channel_{nullptr};
   rmt_encoder_handle_t encoder_{nullptr};
   rmt_symbol_word_t step_symbol_{};
 };
+
+// Implemented here so ESP32RMTVid6608 is fully defined.
+inline void MotorPositionNumber::control(float value) { this->parent_->set_value(static_cast<int32_t>(value)); }
 
 // ---------------------------------------------------------------------------
 // Actions
